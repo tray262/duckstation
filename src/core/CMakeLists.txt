@@ -98,6 +98,8 @@ add_library(core
   jogcon.h
   justifier.cpp
   justifier.h
+  mame_hooker_proxy.cpp
+  mame_hooker_proxy.h
   mdec.cpp
   mdec.h
   memory_card.cpp

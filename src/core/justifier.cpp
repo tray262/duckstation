@@ -4,6 +4,7 @@
 #include "justifier.h"
 #include "gpu.h"
 #include "interrupt_controller.h"
+#include "mame_hooker_proxy.h"
 #include "system.h"
 #include "video_thread.h"
 
@@ -134,9 +135,20 @@ void Justifier::SetBindState(u32 index, float value)
   }
 
   if (pressed)
+  {
     m_button_state &= ~(u16(1) << s_button_indices[static_cast<u8>(index)]);
+  }
   else
+  {
     m_button_state |= u16(1) << s_button_indices[static_cast<u8>(index)];
+  }
+
+  if (index == static_cast<u32>(Binding::Trigger))
+  {
+    MameHookerProxy::GetInstance().SendState("TriggerPress_P" + std::to_string(m_index + 1u), pressed ? 1 : 0);
+    if (pressed)
+      MameHookerProxy::GetInstance().Gunshot(m_index);
+  }
 }
 
 void Justifier::ResetTransferState()
@@ -373,6 +385,13 @@ static const SettingInfo s_settings[] = {
   {SettingInfo::Type::Float, "XScale", TRANSLATE_NOOP("Justifier", "X Scale"),
    TRANSLATE_NOOP("Justifier", "Scales X coordinates relative to the center of the screen."), "1", "0.01", "2", "0.01",
    "%.0f%%", nullptr, 100.0f},
+  {SettingInfo::Type::Integer, "PointerIndex", TRANSLATE_NOOP("Justifier", "Mouse Pointer Index"),
+   TRANSLATE_NOOP("Justifier", "Selects which raw mouse pointer to use in mouse mode."),
+   "0", "0", "7", "1", "%d", nullptr, 0.0f},
+  {SettingInfo::Type::String, "PointerDevicePath", TRANSLATE_NOOP("Justifier", "Mouse HID Device Path"),
+   TRANSLATE_NOOP("Justifier",
+                  "Optional raw mouse HID/device path, or a unique part of it. When this matches, it overrides Mouse Pointer Index."),
+   "", nullptr, nullptr, nullptr, nullptr, nullptr, 0.0f},
   {SettingInfo::Type::Integer, "FirstLineOffset", TRANSLATE_NOOP("Justifier", "Line Start Offset"),
    TRANSLATE_NOOP("Justifier",
                   "Offset applied to lightgun vertical position that the Justifier will first trigger on."),
@@ -429,8 +448,31 @@ void Justifier::LoadSettings(const SettingsInterface& si, const char* section, b
 
   m_has_relative_binds = (si.ContainsValue(section, "RelativeLeft") || si.ContainsValue(section, "RelativeRight") ||
                           si.ContainsValue(section, "RelativeUp") || si.ContainsValue(section, "RelativeDown"));
-  m_cursor_index =
-    static_cast<u8>(InputManager::GetIndexFromPointerBinding(si.GetStringValue(section, "Pointer")).value_or(0));
+  const std::optional<u32> pointer_binding_index =
+    InputManager::GetIndexFromPointerBinding(si.GetStringValue(section, "Pointer"));
+  const u32 fallback_pointer_index =
+    std::min<u32>(pointer_binding_index.value_or(m_index), InputManager::MAX_POINTER_DEVICES - 1u);
+  u32 cursor_index =
+    std::min<u32>(si.GetUIntValue(section, "PointerIndex", fallback_pointer_index), InputManager::MAX_POINTER_DEVICES - 1u);
+
+  m_pointer_device_path = si.GetStringValue(section, "PointerDevicePath");
+  if (!m_pointer_device_path.empty())
+  {
+    if (const std::optional<u32> pointer_index = InputManager::FindPointerDeviceByPath(m_pointer_device_path);
+        pointer_index.has_value())
+    {
+      cursor_index = pointer_index.value();
+      INFO_LOG("Justifier{} matched PointerDevicePath to {}: {}", m_index + 1u,
+               InputManager::GetPointerDeviceName(cursor_index), InputManager::GetPointerDevicePath(cursor_index));
+    }
+    else
+    {
+      WARNING_LOG("Justifier{} PointerDevicePath did not match a unique raw mouse, falling back to {}: {}",
+                  m_index + 1u, InputManager::GetPointerDeviceName(cursor_index), m_pointer_device_path);
+    }
+  }
+
+  m_cursor_index = static_cast<u8>(cursor_index);
 
   const s32 new_pointer_index = GetSoftwarePointerIndex();
 

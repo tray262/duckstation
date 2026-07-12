@@ -2705,6 +2705,10 @@ void FullscreenUI::DrawInterfaceSettingsPage()
   DrawToggleSetting(bsi, FSUI_ICONVSTR(ICON_FA_CIRCLE_USER, "Enable Discord Presence"),
                     FSUI_VSTR("Shows the game you are currently playing as part of your profile in Discord."), "Main",
                     "EnableDiscordPresence", false);
+  DrawToggleSetting(bsi, FSUI_ICONVSTR(ICON_FA_BOLT, "Enable MameHooker Outputs"),
+                    FSUI_VSTR("Launches MameOutputSender.exe next to DuckStation and sends lightgun trigger/recoil "
+                              "outputs for arcade cabinet hardware."),
+                    "Main", "EnableMameHooker", false);
 
   MenuHeading(FSUI_VSTR("Game Display"));
 

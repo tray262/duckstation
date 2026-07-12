@@ -64,6 +64,7 @@ InterfaceSettingsWidget::InterfaceSettingsWidget(SettingsWindow* dialog, QWidget
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.displayLogInMainWindow, "Main", "DisplayLogInMainWindow",
                                                false);
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableDiscordPresence, "Main", "EnableDiscordPresence", false);
+  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableMameHooker, "Main", "EnableMameHooker", false);
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.automaticallyResizeWindow, "Display", "AutoResizeWindow",
                                                false);
   connect(m_ui.renderToSeparateWindow, &QCheckBox::checkStateChanged, this,
@@ -178,6 +179,9 @@ InterfaceSettingsWidget::InterfaceSettingsWidget(SettingsWindow* dialog, QWidget
                              tr("Starts the application in Big Picture Mode instead of the desktop interface."));
   dialog->registerWidgetHelp(m_ui.enableDiscordPresence, tr("Enable Discord Presence"), tr("Unchecked"),
                              tr("Shows the game you are currently playing as part of your profile in Discord."));
+  dialog->registerWidgetHelp(m_ui.enableMameHooker, tr("Enable MameHooker Outputs"), tr("Unchecked"),
+                             tr("Launches MameOutputSender.exe next to DuckStation and sends lightgun trigger/recoil "
+                                "outputs for arcade cabinet hardware."));
 
   dialog->registerWidgetHelp(m_ui.startFullscreen, tr("Start Fullscreen"), tr("Unchecked"),
                              tr("Automatically switches to fullscreen mode when a game is started."));

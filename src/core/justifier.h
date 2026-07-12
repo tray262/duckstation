@@ -7,6 +7,7 @@
 #include "timing_event.h"
 
 #include <memory>
+#include <string>
 
 class TimingEvent;
 
@@ -101,6 +102,7 @@ private:
 
   bool m_has_relative_binds = false;
   u8 m_cursor_index = 0;
+  std::string m_pointer_device_path;
   float m_relative_pos[4] = {};
 
   std::string m_cursor_path;

@@ -210,7 +210,7 @@ LRESULT CALLBACK Win32RawInputSource::DummyWindowProc(HWND hwnd, UINT msg, WPARA
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-std::string Win32RawInputSource::GetMouseDeviceName(u32 index)
+std::string Win32RawInputSource::GetMouseDeviceName(u32 index) const
 {
 #if 0
   // Doesn't work for mice :(
@@ -250,8 +250,30 @@ std::string Win32RawInputSource::GetMouseDeviceName(u32 index)
 error:
   return "Unknown Device";
 #else
-  return fmt::format("Raw Input Pointer {}", index);
+  const std::string_view device_path =
+    (index < m_mice.size()) ? std::string_view(m_mice[index].device_path) : std::string_view();
+  return device_path.empty() ? fmt::format("Raw Input Pointer {}", index) :
+                               fmt::format("Raw Input Pointer {} ({})", index, device_path);
 #endif
+}
+
+std::string Win32RawInputSource::GetMouseDevicePath(HANDLE device)
+{
+  UINT name_size = 0;
+  if (GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, nullptr, &name_size) == static_cast<UINT>(-1) || name_size == 0)
+    return {};
+
+  std::wstring device_path_wide(name_size, L'\0');
+  if (GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, device_path_wide.data(), &name_size) == static_cast<UINT>(-1))
+    return {};
+
+  if (const std::wstring::size_type terminator_pos = device_path_wide.find(L'\0');
+      terminator_pos != std::wstring::npos)
+  {
+    device_path_wide.resize(terminator_pos);
+  }
+
+  return StringUtil::WideStringToUTF8String(device_path_wide);
 }
 
 bool Win32RawInputSource::IsAcceptableRawInputMouse(const RAWINPUTDEVICELIST& rid)
@@ -306,6 +328,7 @@ bool Win32RawInputSource::ReloadDevices()
     {
       DEV_LOG("Detected raw input device {} removal", i);
 
+      InputManager::UpdatePointerDevicePath(static_cast<u32>(i), {});
       ms = {};
 
       InputManager::OnInputDeviceDisconnected(
@@ -329,16 +352,26 @@ bool Win32RawInputSource::ReloadDevices()
     auto iter = std::ranges::find_if(m_mice, [](const MouseState& ms) { return !ms.device; });
     if (iter == m_mice.end())
     {
+      if (m_mice.size() >= InputManager::MAX_POINTER_DEVICES)
+      {
+        WARNING_LOG("Ignoring extra raw input mouse, max pointer devices is {}", InputManager::MAX_POINTER_DEVICES);
+        continue;
+      }
+
       m_mice.push_back({});
       iter = std::prev(m_mice.end());
     }
 
     iter->device = rid.hDevice;
+    iter->device_path = GetMouseDevicePath(rid.hDevice);
     iter->button_state = 0;
     iter->last_x = 0;
     iter->last_y = 0;
 
     const u32 pointer_index = static_cast<u32>(std::distance(m_mice.begin(), iter));
+    InputManager::UpdatePointerDevicePath(pointer_index, iter->device_path);
+    INFO_LOG("Raw mouse {} -> {}: {}", pointer_index, InputManager::GetPointerDeviceName(pointer_index),
+             iter->device_path.empty() ? "<unknown HID>" : iter->device_path.c_str());
     InputManager::OnInputDeviceConnected(MakeGenericControllerDeviceKey(InputSourceType::Pointer, pointer_index),
                                          InputManager::GetPointerDeviceName(pointer_index),
                                          GetMouseDeviceName(pointer_index), std::nullopt);
@@ -374,6 +407,7 @@ void Win32RawInputSource::CloseDevices()
     InputManager::OnInputDeviceDisconnected(
       MakeGenericControllerDeviceKey(InputSourceType::Pointer, static_cast<u32>(i)),
       InputManager::GetPointerDeviceName(static_cast<u32>(i)));
+    InputManager::UpdatePointerDevicePath(static_cast<u32>(i), {});
   }
 
   m_mice.clear();

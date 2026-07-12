@@ -39,6 +39,7 @@
   X(InputManager)                                                                                                      \
   X(InterruptController)                                                                                               \
   X(Log)                                                                                                               \
+  X(MameHooker)                                                                                                       \
   X(MDEC)                                                                                                              \
   X(MediaCapture)                                                                                                      \
   X(MemMap)                                                                                                            \

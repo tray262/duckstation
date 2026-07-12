@@ -6,6 +6,7 @@
 #include "controller.h"
 
 #include <memory>
+#include <string>
 
 class GunCon final : public Controller
 {
@@ -85,6 +86,7 @@ private:
 
   float m_relative_pos[4] = {};
   u8 m_cursor_index = 0;
+  std::string m_pointer_device_path;
 
   float m_cursor_scale = 1.0f;
   u32 m_cursor_color = 0xFFFFFFFFu;

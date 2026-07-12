@@ -155,6 +155,8 @@ static float ApplySingleBindingScale(float sensitivity, float deadzone, float va
 static void AddHotkeyBindings(const SettingsInterface& si);
 static void AddPadBindings(const SettingsInterface& si, const std::string& section, u32 pad,
                            const Controller::ControllerInfo& cinfo);
+static std::vector<std::string> ResolveLightgunPointerBindings(const SettingsInterface& si, const std::string& section,
+                                                               const std::vector<std::string>& bindings);
 static void InternalReloadBindings(const SettingsInterface& binding_si, const SettingsInterface& hotkey_binding_si);
 static void SynchronizePadEffectBindings(InputBindingKey key);
 static void UpdateContinuedVibration();
@@ -237,6 +239,7 @@ struct State
 
   std::array<std::array<float, static_cast<u8>(InputPointerAxis::Count)>, InputManager::MAX_POINTER_DEVICES>
     host_pointer_positions;
+  std::array<std::string, InputManager::MAX_POINTER_DEVICES> pointer_device_paths;
   std::array<std::array<PointerAxisState, static_cast<u8>(InputPointerAxis::Count)>, InputManager::MAX_POINTER_DEVICES>
     pointer_state;
   u32 pointer_count = 0;
@@ -870,7 +873,8 @@ std::optional<InputBindingKey> InputManager::ParseHostKeyboardKey(std::string_vi
 std::optional<InputBindingKey> InputManager::ParsePointerKey(std::string_view source, std::string_view sub_binding)
 {
   const std::optional<s32> pointer_index = StringUtil::FromChars<s32>(source.substr(8));
-  if (!pointer_index.has_value() || pointer_index.value() < 0)
+  if (!pointer_index.has_value() || pointer_index.value() < 0 ||
+      pointer_index.value() >= static_cast<s32>(MAX_POINTER_DEVICES))
     return std::nullopt;
 
   InputBindingKey key = {};
@@ -926,7 +930,8 @@ std::optional<u32> InputManager::GetIndexFromPointerBinding(std::string_view sou
     return std::nullopt;
 
   const std::optional<s32> pointer_index = StringUtil::FromChars<s32>(source.substr(8));
-  if (!pointer_index.has_value() || pointer_index.value() < 0)
+  if (!pointer_index.has_value() || pointer_index.value() < 0 ||
+      pointer_index.value() >= static_cast<s32>(MAX_POINTER_DEVICES))
     return std::nullopt;
 
   return static_cast<u32>(pointer_index.value());
@@ -935,6 +940,69 @@ std::optional<u32> InputManager::GetIndexFromPointerBinding(std::string_view sou
 TinyString InputManager::GetPointerDeviceName(u32 pointer_index)
 {
   return TinyString::from_format("Pointer-{}", pointer_index);
+}
+
+void InputManager::UpdatePointerDevicePath(u32 pointer_index, std::string path)
+{
+  if (pointer_index >= MAX_POINTER_DEVICES)
+    return;
+
+  s_state.pointer_device_paths[pointer_index] = std::move(path);
+}
+
+std::string_view InputManager::GetPointerDevicePath(u32 pointer_index)
+{
+  return (pointer_index < MAX_POINTER_DEVICES) ? std::string_view(s_state.pointer_device_paths[pointer_index]) :
+                                                std::string_view();
+}
+
+static bool StringEqualsNoCase(std::string_view lhs, std::string_view rhs)
+{
+  return lhs.length() == rhs.length() && StringUtil::Strncasecmp(lhs.data(), rhs.data(), lhs.length()) == 0;
+}
+
+static bool StringContainsNoCase(std::string_view haystack, std::string_view needle)
+{
+  if (needle.empty())
+    return true;
+
+  if (needle.length() > haystack.length())
+    return false;
+
+  for (size_t i = 0; i <= (haystack.length() - needle.length()); i++)
+  {
+    if (StringUtil::Strncasecmp(haystack.data() + i, needle.data(), needle.length()) == 0)
+      return true;
+  }
+
+  return false;
+}
+
+std::optional<u32> InputManager::FindPointerDeviceByPath(std::string_view path)
+{
+  path = StringUtil::StripWhitespace(path);
+  if (path.empty())
+    return std::nullopt;
+
+  for (u32 i = 0; i < MAX_POINTER_DEVICES; i++)
+  {
+    if (!s_state.pointer_device_paths[i].empty() && StringEqualsNoCase(s_state.pointer_device_paths[i], path))
+      return i;
+  }
+
+  std::optional<u32> matched_index;
+  for (u32 i = 0; i < MAX_POINTER_DEVICES; i++)
+  {
+    if (s_state.pointer_device_paths[i].empty() || !StringContainsNoCase(s_state.pointer_device_paths[i], path))
+      continue;
+
+    if (matched_index.has_value())
+      return std::nullopt;
+
+    matched_index = i;
+  }
+
+  return matched_index;
 }
 
 // ------------------------------------------------------------------------
@@ -964,7 +1032,11 @@ void InputManager::AddPadBindings(const SettingsInterface& si, const std::string
 {
   for (const Controller::ControllerBindingInfo& bi : cinfo.bindings)
   {
-    const std::vector<std::string> bindings(si.GetStringList(section.c_str(), bi.name));
+    const std::vector<std::string> raw_bindings(si.GetStringList(section.c_str(), bi.name));
+    const std::vector<std::string> bindings =
+      (cinfo.type == ControllerType::GunCon || cinfo.type == ControllerType::Justifier) ?
+        ResolveLightgunPointerBindings(si, section, raw_bindings) :
+        raw_bindings;
 
     switch (bi.type)
     {
@@ -1087,6 +1159,45 @@ void InputManager::AddPadBindings(const SettingsInterface& si, const std::string
         break;
     }
   }
+}
+
+std::vector<std::string> InputManager::ResolveLightgunPointerBindings(const SettingsInterface& si,
+                                                                      const std::string& section,
+                                                                      const std::vector<std::string>& bindings)
+{
+  if (bindings.empty())
+    return bindings;
+
+  const std::string pointer_device_path(si.GetStringValue(section.c_str(), "PointerDevicePath"));
+  std::optional<u32> pointer_index;
+  if (!pointer_device_path.empty())
+    pointer_index = InputManager::FindPointerDeviceByPath(pointer_device_path);
+
+  if (!pointer_index.has_value())
+  {
+    const u32 configured_pointer_index =
+      std::min<u32>(si.GetUIntValue(section.c_str(), "PointerIndex", 0u), InputManager::MAX_POINTER_DEVICES - 1u);
+    pointer_index = configured_pointer_index;
+  }
+
+  std::vector<std::string> resolved_bindings;
+  resolved_bindings.reserve(bindings.size());
+
+  for (const std::string& binding : bindings)
+  {
+    std::string_view source, sub_binding;
+    if (!InputManager::SplitBinding(binding, &source, &sub_binding) ||
+        !(source.starts_with("Pointer-") || source == "PointerDevice" || source == "PointerHID"))
+    {
+      resolved_bindings.push_back(binding);
+      continue;
+    }
+
+    resolved_bindings.push_back(fmt::format("{}/{}", InputManager::GetPointerDeviceName(pointer_index.value()),
+                                            sub_binding));
+  }
+
+  return resolved_bindings;
 }
 
 void InputManager::SynchronizePadEffectBindings(InputBindingKey key)
@@ -1510,7 +1621,9 @@ u32 InputManager::GetPointerCount()
 
 std::pair<float, float> InputManager::GetPointerAbsolutePosition(u32 index)
 {
-  DebugAssert(index < s_state.host_pointer_positions.size());
+  if (index >= MAX_POINTER_DEVICES)
+    return std::make_pair(0.0f, 0.0f);
+
   return std::make_pair(s_state.host_pointer_positions[index][static_cast<u8>(InputPointerAxis::X)],
                         s_state.host_pointer_positions[index][static_cast<u8>(InputPointerAxis::Y)]);
 }

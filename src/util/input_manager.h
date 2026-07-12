@@ -6,6 +6,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -223,6 +224,15 @@ std::optional<u32> GetIndexFromPointerBinding(std::string_view str);
 
 /// Returns the device name for a pointer index (e.g. Pointer-0).
 TinyString GetPointerDeviceName(u32 pointer_index);
+
+/// Updates the raw device path/HID string for a pointer index.
+void UpdatePointerDevicePath(u32 pointer_index, std::string path);
+
+/// Returns the raw device path/HID string for a pointer index.
+std::string_view GetPointerDevicePath(u32 pointer_index);
+
+/// Finds a pointer index by exact device path, or by a unique substring of the path.
+std::optional<u32> FindPointerDeviceByPath(std::string_view path);
 
 /// Converts a key code from a human-readable string to an identifier.
 std::optional<u32> ConvertHostKeyboardStringToCode(std::string_view str);

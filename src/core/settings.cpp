@@ -280,6 +280,7 @@ void Settings::Load(const SettingsInterface& si, const SettingsInterface& contro
   apply_game_settings = si.GetBoolValue("Main", "ApplyGameSettings", true);
   disable_all_enhancements = si.GetBoolValue("Main", "DisableAllEnhancements", false);
   enable_discord_presence = si.GetBoolValue("Main", "EnableDiscordPresence", false);
+  enable_mame_hooker = si.GetBoolValue("Main", "EnableMameHooker", false);
   rewind_enable = si.GetBoolValue("Main", "RewindEnable", false);
   rewind_save_frequency = si.GetFloatValue("Main", "RewindFrequency", 10.0f);
   rewind_save_slots = static_cast<u16>(std::min(si.GetUIntValue("Main", "RewindSaveSlots", 10u), 65535u));
@@ -681,6 +682,7 @@ void Settings::Save(SettingsInterface& si, bool ignore_user_prefs, bool for_copy
     si.SetStringValue("Main", "SaveStateCompression", GetSaveStateCompressionModeName(save_state_compression));
     si.SetBoolValue("Main", "ConfirmPowerOff", confim_power_off);
     si.SetBoolValue("Main", "EnableDiscordPresence", enable_discord_presence);
+    si.SetBoolValue("Main", "EnableMameHooker", enable_mame_hooker);
   }
   if (!for_copy)
   {

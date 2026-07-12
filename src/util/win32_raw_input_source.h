@@ -10,6 +10,7 @@
 #include <array>
 #include <functional>
 #include <mutex>
+#include <string>
 #include <vector>
 
 class SettingsInterface;
@@ -49,6 +50,7 @@ private:
   struct MouseState
   {
     HANDLE device;
+    std::string device_path;
     u32 button_state;
     s32 last_x;
     s32 last_y;
@@ -58,7 +60,8 @@ private:
   static LRESULT CALLBACK DummyWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
   static bool IsAcceptableRawInputMouse(const RAWINPUTDEVICELIST& rid);
 
-  static std::string GetMouseDeviceName(u32 index);
+  static std::string GetMouseDevicePath(HANDLE device);
+  std::string GetMouseDeviceName(u32 index) const;
 
   bool CreateDummyWindow();
   void DestroyDummyWindow();

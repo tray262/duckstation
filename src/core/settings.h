@@ -363,6 +363,7 @@ struct Settings : public GPUSettings
   bool confim_power_off : 1 = true;
   bool disable_all_enhancements : 1 = false;
   bool enable_discord_presence : 1 = false;
+  bool enable_mame_hooker : 1 = false;
   bool export_shared_memory : 1 = false;
 
   // achievements

@@ -27,6 +27,7 @@
 #include "host.h"
 #include "imgui_overlays.h"
 #include "interrupt_controller.h"
+#include "mame_hooker_proxy.h"
 #include "mdec.h"
 #include "memory_card.h"
 #include "multitap.h"
@@ -335,6 +336,7 @@ bool System::AllocatePersistentMemory(Error* error)
   }
 
   VERBOSE_LOG("Memory allocation took {} ms.", timer.GetTimeMilliseconds());
+  MameHookerProxy::GetInstance().Init();
   return true;
 }
 
@@ -1970,6 +1972,8 @@ void System::ClearRunningGame()
   s_state.running_game_title.clear();
   s_state.running_game_entry = nullptr;
   s_state.running_game_hash = 0;
+
+  MameHookerProxy::GetInstance().CloseGame();
 
   Host::OnSystemGameChanged(s_state.running_game_path, s_state.running_game_serial, s_state.running_game_title,
                             s_state.running_game_hash);
@@ -4147,6 +4151,9 @@ void System::UpdateRunningGame(const std::string& path, CDImage* image, bool boo
     VideoThread::UpdateGameInfo(s_state.running_game_title, s_state.running_game_serial, s_state.running_game_path,
                                 s_state.running_game_hash);
   }
+
+  if (g_settings.enable_mame_hooker)
+    MameHookerProxy::GetInstance().StartGame(s_state.running_game_serial);
 
   Host::OnSystemGameChanged(s_state.running_game_path, s_state.running_game_serial, s_state.running_game_title,
                             s_state.running_game_hash);
