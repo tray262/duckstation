@@ -523,6 +523,12 @@ void ControllerBindingWidget::bindBindingWidgets(QWidget* parent)
                            .arg(QtUtils::StringViewToQString(m_controller_info->GetBindingDisplayName(bi))));
     }
   }
+
+  if (QSpinBox* gun4ir_com_port = parent->findChild<QSpinBox*>(QStringLiteral("Gun4IRComPort")))
+  {
+    ControllerSettingWidgetBinder::BindWidgetToInputProfileInt(sif, gun4ir_com_port, config_section,
+                                                               "Gun4IRComPort", 0);
+  }
 }
 
 //////////////////////////////////////////////////////////////////////////
