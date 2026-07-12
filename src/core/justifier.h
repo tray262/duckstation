@@ -6,6 +6,10 @@
 #include "controller.h"
 #include "timing_event.h"
 
+#ifdef _WIN32
+#include "common/windows_headers.h"
+#endif
+
 #include <memory>
 #include <string>
 
@@ -22,11 +26,15 @@ public:
     ShootOffscreen = 3,
     ButtonCount = 4,
 
-    RelativeLeft = 4,
-    RelativeRight = 5,
-    RelativeUp = 6,
-    RelativeDown = 7,
-    BindingCount = 8,
+    Inventory = 4,
+    Options = 5,
+    TriggerA = 6,
+
+    RelativeLeft = 7,
+    RelativeRight = 8,
+    RelativeUp = 9,
+    RelativeDown = 10,
+    BindingCount = 11,
   };
 
   static const Controller::ControllerInfo INFO;
@@ -58,6 +66,10 @@ private:
   bool CanUseSoftwareCursor() const;
   u32 GetSoftwarePointerIndex() const;
   void UpdateSoftwarePointerPosition();
+  void CloseGun4IRSerial();
+  bool EnsureGun4IRSerial();
+  void SendGun4IRMessage(const char* message);
+  void SendGun4IRRecoil();
 
   enum class TransferState : u8
   {
@@ -103,10 +115,15 @@ private:
   bool m_has_relative_binds = false;
   u8 m_cursor_index = 0;
   std::string m_pointer_device_path;
+  u32 m_gun4ir_com_port = 0;
   float m_relative_pos[4] = {};
 
   std::string m_cursor_path;
   float m_cursor_scale = 1.0f;
   u32 m_cursor_color = 0xFFFFFFFFu;
   float m_x_scale = 1.0f;
+
+#ifdef _WIN32
+  HANDLE m_gun4ir_serial_port = INVALID_HANDLE_VALUE;
+#endif
 };

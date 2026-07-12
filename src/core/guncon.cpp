@@ -21,6 +21,7 @@
 #include "IconsPromptFont.h"
 
 #include <array>
+#include <cstring>
 
 LOG_CHANNEL(Controller);
 
@@ -32,6 +33,8 @@ GunCon::GunCon(u32 index) : Controller(index)
 
 GunCon::~GunCon()
 {
+  CloseGun4IRSerial();
+
   if (!m_cursor_path.empty())
   {
     const u32 cursor_index = GetSoftwarePointerIndex();
@@ -84,6 +87,26 @@ float GunCon::GetBindState(u32 index) const
 void GunCon::SetBindState(u32 index, float value)
 {
   const bool pressed = (value >= 0.5f);
+  if (index == static_cast<u32>(Binding::Inventory))
+  {
+    SetBindState(static_cast<u32>(Binding::A), value);
+    SetBindState(static_cast<u32>(Binding::B), value);
+    return;
+  }
+  if (index == static_cast<u32>(Binding::Options))
+  {
+    SetBindState(static_cast<u32>(Binding::Trigger), value);
+    SetBindState(static_cast<u32>(Binding::A), value);
+    SetBindState(static_cast<u32>(Binding::B), value);
+    return;
+  }
+  if (index == static_cast<u32>(Binding::TriggerA))
+  {
+    SetBindState(static_cast<u32>(Binding::Trigger), value);
+    SetBindState(static_cast<u32>(Binding::A), value);
+    return;
+  }
+
   if (index == static_cast<u32>(Binding::ShootOffscreen))
   {
     if (m_shoot_offscreen != pressed)
@@ -121,7 +144,10 @@ void GunCon::SetBindState(u32 index, float value)
   {
     MameHookerProxy::GetInstance().SendState("TriggerPress_P" + std::to_string(m_index + 1u), pressed ? 1 : 0);
     if (pressed)
+    {
       MameHookerProxy::GetInstance().Gunshot(m_index);
+      SendGun4IRRecoil();
+    }
   }
 }
 
@@ -272,6 +298,81 @@ void GunCon::UpdateSoftwarePointerPosition()
   ImGuiManager::SetSoftwareCursorPosition(GetSoftwarePointerIndex(), window_x, window_y);
 }
 
+void GunCon::CloseGun4IRSerial()
+{
+#ifdef _WIN32
+  if (m_gun4ir_serial_port != INVALID_HANDLE_VALUE)
+  {
+    SendGun4IRMessage("E");
+    CloseHandle(m_gun4ir_serial_port);
+    m_gun4ir_serial_port = INVALID_HANDLE_VALUE;
+  }
+#endif
+}
+
+bool GunCon::EnsureGun4IRSerial()
+{
+#ifdef _WIN32
+  if (m_gun4ir_com_port == 0)
+    return false;
+
+  if (m_gun4ir_serial_port != INVALID_HANDLE_VALUE)
+    return true;
+
+  std::string serial_port_name = fmt::format("COM{}", m_gun4ir_com_port);
+  if (m_gun4ir_com_port >= 10)
+    serial_port_name = fmt::format("\\\\.\\COM{}", m_gun4ir_com_port);
+
+  m_gun4ir_serial_port = CreateFileA(serial_port_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (m_gun4ir_serial_port == INVALID_HANDLE_VALUE)
+  {
+    WARNING_LOG("GunCon{} failed to open Gun4IR serial port {}", m_index + 1u, serial_port_name);
+    return false;
+  }
+
+  DCB dcb_serial_params = {};
+  dcb_serial_params.DCBlength = sizeof(dcb_serial_params);
+  if (!GetCommState(m_gun4ir_serial_port, &dcb_serial_params))
+  {
+    CloseGun4IRSerial();
+    return false;
+  }
+
+  dcb_serial_params.BaudRate = CBR_9600;
+  dcb_serial_params.ByteSize = 8;
+  dcb_serial_params.StopBits = ONESTOPBIT;
+  dcb_serial_params.Parity = NOPARITY;
+  if (!SetCommState(m_gun4ir_serial_port, &dcb_serial_params))
+  {
+    CloseGun4IRSerial();
+    return false;
+  }
+
+  SendGun4IRMessage("S6");
+  return true;
+#else
+  return false;
+#endif
+}
+
+void GunCon::SendGun4IRMessage(const char* message)
+{
+#ifdef _WIN32
+  if (m_gun4ir_serial_port == INVALID_HANDLE_VALUE)
+    return;
+
+  DWORD bytes_written;
+  WriteFile(m_gun4ir_serial_port, message, static_cast<DWORD>(std::strlen(message)), &bytes_written, nullptr);
+#endif
+}
+
+void GunCon::SendGun4IRRecoil()
+{
+  if (EnsureGun4IRSerial())
+    SendGun4IRMessage("F0x2x0x");
+}
+
 std::unique_ptr<GunCon> GunCon::Create(u32 index)
 {
   return std::make_unique<GunCon>(index);
@@ -289,6 +390,9 @@ static const Controller::ControllerBindingInfo s_binding_info[] = {
   BUTTON("ShootOffscreen", TRANSLATE_NOOP("GunCon", "Shoot Offscreen"), nullptr, GunCon::Binding::ShootOffscreen, GenericInputBinding::L2),
   BUTTON("A", TRANSLATE_NOOP("GunCon", "A"), ICON_PF_BUTTON_A, GunCon::Binding::A, GenericInputBinding::Cross),
   BUTTON("B", TRANSLATE_NOOP("GunCon", "B"), ICON_PF_BUTTON_B, GunCon::Binding::B, GenericInputBinding::Circle),
+  BUTTON("Inventory", TRANSLATE_NOOP("GunCon", "Inventory Shortcut (A+B)"), ICON_PF_BUTTON_ALT_1, GunCon::Binding::Inventory, GenericInputBinding::Unknown),
+  BUTTON("Options", TRANSLATE_NOOP("GunCon", "Options Shortcut (Trigger+A+B)"), ICON_PF_BUTTON_ALT_2, GunCon::Binding::Options, GenericInputBinding::Unknown),
+  BUTTON("TriggerA", TRANSLATE_NOOP("GunCon", "Trigger+A Shortcut"), ICON_PF_BUTTON_ALT_1, GunCon::Binding::TriggerA, GenericInputBinding::Unknown),
 
   HALFAXIS("RelativeLeft", TRANSLATE_NOOP("GunCon", "Relative Left"), ICON_PF_ANALOG_LEFT, GunCon::Binding::RelativeLeft, GenericInputBinding::Unknown),
   HALFAXIS("RelativeRight", TRANSLATE_NOOP("GunCon", "Relative Right"), ICON_PF_ANALOG_RIGHT, GunCon::Binding::RelativeRight, GenericInputBinding::Unknown),
@@ -325,6 +429,9 @@ static const SettingInfo s_settings[] = {
   {SettingInfo::Type::String, "PointerDevicePath", TRANSLATE_NOOP("GunCon", "Mouse HID Device Path"),
    TRANSLATE_NOOP("GunCon", "Optional raw mouse HID/device path, or a unique part of it. When this matches, it overrides Mouse Pointer Index."),
    "", nullptr, nullptr, nullptr, nullptr, nullptr, 0.0f},
+  {SettingInfo::Type::Integer, "Gun4IRComPort", TRANSLATE_NOOP("GunCon", "Gun4IR COM Port"),
+   TRANSLATE_NOOP("GunCon", "Serial COM port for direct Gun4IR recoil output. Set to 0 to disable."),
+   "0", "0", "99", "1", "%d", nullptr, 0.0f},
   {SettingInfo::Type::Integer, "GunConLineOffset", TRANSLATE_NOOP("GunCon", "Line Offset"),
    TRANSLATE_NOOP("GunCon", "Offset applied to lightgun vertical position."), "0", "-128", "127", "1", "%u", nullptr,
    0.0f},
@@ -389,6 +496,13 @@ void GunCon::LoadSettings(const SettingsInterface& si, const char* section, bool
       WARNING_LOG("GunCon{} PointerDevicePath did not match a unique raw mouse, falling back to {}: {}", m_index + 1u,
                   InputManager::GetPointerDeviceName(cursor_index), m_pointer_device_path);
     }
+  }
+
+  const u32 gun4ir_com_port = si.GetUIntValue(section, "Gun4IRComPort", 0);
+  if (m_gun4ir_com_port != gun4ir_com_port)
+  {
+    CloseGun4IRSerial();
+    m_gun4ir_com_port = gun4ir_com_port;
   }
 
   m_cursor_index = static_cast<u8>(cursor_index);
